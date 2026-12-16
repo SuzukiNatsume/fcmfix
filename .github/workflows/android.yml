@@ -20,15 +20,11 @@ jobs:
     - name: Grant execute permission for gradlew
       run: chmod +x gradlew
       
-    - name: Retrieve version name
-      run: echo VERSION_NAME=$(date "+%Y%m%d")_$(echo ${{ github.event.head_commit.id }} | head -c 7) >> $GITHUB_ENV
+    - name: Read release version from Gradle
+      run: |
+        awk '/^ +versionName / {gsub(/"/, "", $2); print "VERSION_NAME=" $2}
+             /^ +versionCode / {print "VERSION_CODE=" $2}' app/build.gradle >> "$GITHUB_ENV"
 
-    - name: Retrieve version code
-      run: echo VERSION_CODE=$(cat ${{ github.workspace }}/app/build.gradle | grep "versionCode" | grep -Eo "[0-9]+") >> $GITHUB_ENV
-
-    - name: Set version name
-      run: sed -i "s/versionName \".*\"/versionName \"${{ env.VERSION_NAME }}\"/" ${{ github.workspace }}/app/build.gradle
-      
     - name: Build with Gradle
       run: ./gradlew assembleRelease
 
@@ -76,7 +72,7 @@ jobs:
             - 'app/build.gradle'
 
     - name: Release lsposed module repository
-      if: steps.changes.outputs.src == 'true'
+      if: github.repository == 'kooritea/fcmfix' && steps.changes.outputs.src == 'true'
       uses: softprops/action-gh-release@v2
       with:
         name: "Auto Release ${{ env.VERSION_NAME }}"
