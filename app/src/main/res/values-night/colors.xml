@@ -1,0 +1,9 @@
+<resources>
+    <color name="ink">#F2FFFFFF</color>
+    <color name="page">#000000</color>
+    <color name="surface">#242424</color>
+    <color name="muted">#A3A3A8</color>
+    <color name="accent">#287AFF</color>
+    <color name="off">#505054</color>
+    <bool name="lightBars">false</bool>
+</resources>

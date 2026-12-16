@@ -3,7 +3,6 @@ package com.kooritea.fcmfix;
 import android.annotation.SuppressLint;
 import android.app.AlertDialog;
 import android.content.ComponentName;
-import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.ActivityInfo;
@@ -11,20 +10,19 @@ import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
 import android.graphics.drawable.Drawable;
 import android.os.Bundle;
-import android.os.Handler;
-import android.util.AttributeSet;
+import android.graphics.drawable.GradientDrawable;
+import android.widget.LinearLayout;
+import android.widget.Toast;
+import androidx.appcompat.widget.SwitchCompat;
+import androidx.recyclerview.widget.ConcatAdapter;
 import android.util.Log;
 import android.view.LayoutInflater;
-import android.view.Menu;
-import android.view.MenuItem;
 import android.view.View;
 import android.view.ViewGroup;
-import android.widget.CheckBox;
 import android.widget.ImageView;
 import android.widget.TextView;
 
 import androidx.annotation.NonNull;
-import androidx.annotation.Nullable;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.app.ActivityCompat;
 import androidx.core.content.ContextCompat;
@@ -89,6 +87,7 @@ public class MainActivity extends AppCompatActivity {
                     if (activity != null) {
                         activity.runOnUiThread(() -> {
                             activity.loadConfigFromRemotePreferences();
+                            activity.refreshSettings();
                             if (activity.appListAdapter != null) {
                                 activity.appListAdapter.notifyDataSetChanged();
                             }
@@ -183,40 +182,36 @@ public class MainActivity extends AppCompatActivity {
             View appView;
             ImageView icon;
             TextView name;
-            TextView packageName;
+
             TextView includeFcm;
-            CheckBox isAllow;
+            SwitchCompat isAllow;
 
             public ViewHolder(View view) {
                 super(view);
                 appView = view;
                 icon = view.findViewById(R.id.icon);
                 name = view.findViewById(R.id.name);
-                packageName = view.findViewById(R.id.packageName);
+
                 includeFcm = view.findViewById(R.id.includeFcm);
                 isAllow = view.findViewById(R.id.isAllow);
             }
         }
 
-        public AppListAdapter(){
-            Set<String> allowListSet = new HashSet<>(allowList);
+        public AppListAdapter(Set<String> allowListSet){
             List<AppInfo> _allowList = new ArrayList<>();
             List<AppInfo> _notAllowList = new ArrayList<>();
             List<AppInfo> _notFoundFcm = new ArrayList<>();
             PackageManager packageManager = getPackageManager();
             for(PackageInfo packageInfo : packageManager.getInstalledPackages(PackageManager.GET_RECEIVERS | PackageManager.MATCH_DISABLED_COMPONENTS | PackageManager.MATCH_UNINSTALLED_PACKAGES)) {
                 boolean flag = false;
+                if (packageInfo.receivers == null || packageInfo.applicationInfo == null) continue;
                 AppInfo appInfo = new AppInfo(packageInfo);
-                if (packageInfo.receivers != null) {
-                    for (ActivityInfo  receiverInfo : packageInfo.receivers ){
-                        if(receiverInfo.name.equals("com.google.firebase.iid.FirebaseInstanceIdReceiver") || receiverInfo.name.equals("com.google.android.gms.measurement.AppMeasurementReceiver")){
-                            flag = true;
-                            appInfo.includeFcm = true;
-                            break;
-                        }
+                for (ActivityInfo  receiverInfo : packageInfo.receivers ){
+                    if(receiverInfo.name.equals("com.google.firebase.iid.FirebaseInstanceIdReceiver") || receiverInfo.name.equals("com.google.android.gms.measurement.AppMeasurementReceiver")){
+                        flag = true;
+                        appInfo.includeFcm = true;
+                        break;
                     }
-                }else{
-                    continue;
                 }
                 if(allowListSet.contains(appInfo.packageName)){
                     _allowList.add(appInfo);
@@ -247,13 +242,6 @@ public class MainActivity extends AppCompatActivity {
             _allowList.addAll(_notAllowList);
             _allowList.addAll(_notFoundFcm);
             this.mAppList = _allowList;
-            if(_allowList.size() == 0 || _allowList.isEmpty() ||(_allowList.size() == 1 && "com.kooritea.fcmfix".equals(_allowList.get(0).packageName))){
-                new AlertDialog.Builder(MainActivity.this)
-                        .setTitle("请在系统设置中授予读取应用列表权限")
-                        .setMessage("授予读取应用列表权限后重新打开。应用选择通过 LSPosed 保存。")
-                        .setPositiveButton("确定", (dialog, which) -> {})
-                        .show();
-            }
         }
 
 
@@ -279,6 +267,12 @@ public class MainActivity extends AppCompatActivity {
                 updateConfig(selected);
                 appListAdapter.notifyDataSetChanged();
             });
+            holder.appView.setOnLongClickListener(v -> {
+                int position = holder.getBindingAdapterPosition();
+                if (position == RecyclerView.NO_POSITION) return false;
+                Toast.makeText(MainActivity.this, mAppList.get(position).packageName, Toast.LENGTH_LONG).show();
+                return true;
+            });
             return holder;
         }
 
@@ -287,9 +281,16 @@ public class MainActivity extends AppCompatActivity {
             AppInfo appInfo = mAppList.get(position);
             holder.icon.setImageDrawable(appInfo.icon);
             holder.name.setText(appInfo.name);
-            holder.packageName.setText(appInfo.packageName);
+            float top = position == 0 ? dp(21) : 0;
+            float bottom = position == getItemCount() - 1 ? dp(21) : 0;
+            GradientDrawable bg = new GradientDrawable();
+            bg.setColor(getColor(R.color.surface));
+            bg.setCornerRadii(new float[]{top,top,top,top,bottom,bottom,bottom,bottom});
+            holder.appView.setBackground(bg);
+            holder.appView.setClipToOutline(true);
             holder.includeFcm.setVisibility(appInfo.includeFcm ? View.VISIBLE : View.GONE);
-            holder.isAllow.setChecked(allowList.contains(appInfo.packageName));
+            setToggle(holder.appView, allowList.contains(appInfo.packageName));
+            holder.isAllow.jumpDrawablesToCurrentState();
         }
 
         @Override
@@ -315,24 +316,34 @@ public class MainActivity extends AppCompatActivity {
         } catch (Throwable ignored) {
         }
 
-        new Handler().postDelayed(() -> {
-            appListAdapter = new AppListAdapter();
-            recyclerView.setAdapter(appListAdapter);
-            findViewById(R.id.progress_bar).setVisibility(View.GONE);
-            recyclerView.setVisibility(View.VISIBLE);
-        }, 1000);
-    }
-
-    @Nullable
-    @Override
-    public View onCreateView(@Nullable View parent, @NonNull String name, @NonNull Context context, @NonNull AttributeSet attrs) {
-        return super.onCreateView(parent, name, context, attrs);
+        loadConfigFromRemotePreferences();
+        ConcatAdapter sections = new ConcatAdapter(new SettingsAdapter());
+        recyclerView.setAdapter(sections);
+        Set<String> selected = new HashSet<>(allowList);
+        new Thread(() -> {
+            AppListAdapter loaded = new AppListAdapter(selected);
+            runOnUiThread(() -> {
+                if (isDestroyed() || isFinishing()) return;
+                appListAdapter = loaded;
+                sections.addAdapter(loaded);
+                refreshSettings();
+                if (loaded.getItemCount() == 0 || (loaded.getItemCount() == 1
+                        && getPackageName().equals(loaded.mAppList.get(0).packageName))) {
+                    new AlertDialog.Builder(this)
+                            .setTitle("请在系统设置中授予读取应用列表权限")
+                            .setMessage("授予权限后重新打开 fcmfix。")
+                            .setPositiveButton("重新加载", (dialog, which) -> recreate())
+                            .setNegativeButton("取消", null).show();
+                }
+            });
+        }, "AppList").start();
     }
 
     @Override
     protected void onResume() {
         super.onResume();
         loadConfigFromRemotePreferences();
+        refreshSettings();
         if (appListAdapter != null) {
             appListAdapter.notifyDataSetChanged();
         }
@@ -390,116 +401,140 @@ public class MainActivity extends AppCompatActivity {
         super.onDestroy();
     }
 
-    @Override
-    public boolean onCreateOptionsMenu (Menu menu){
-//      menu.add("隐藏启动器图标").setCheckable(true);
+    private View keepNotifications, wakeFrozen, hideIcon, selectAll;
+    private TextView listTitle;
 
-        menu.add("阻止应用停止时自动清除通知").setCheckable(true);
-
-        menu.add("允许唤醒被冰箱冻结的应用").setCheckable(true);
-
-//        menu.add("目标无响应时代发提示通知").setCheckable(true);
-
-        menu.add("全选包含 FCM 的应用");
-
-        menu.add("打开FCM Diagnostics");
-        return true;
+    private int dp(int value) {
+        return Math.round(value * getResources().getDisplayMetrics().density);
     }
 
-    @SuppressLint("NotifyDataSetChanged")
-    @Override
-    public final boolean onPrepareOptionsMenu(Menu menu) {
-        for (int i = 0; i < menu.size(); i++) {
-            MenuItem item = menu.getItem(i);
-            if("隐藏启动器图标".equals(item.getTitle())){
-                PackageManager packageManager = getPackageManager();
-                item.setChecked(packageManager.getComponentEnabledSetting(new ComponentName("com.kooritea.fcmfix", "com.kooritea.fcmfix.Home")) == PackageManager.COMPONENT_ENABLED_STATE_DISABLED);
-            }
-            if("阻止应用停止时自动清除通知".equals(item.getTitle())){
-                try {
-                    item.setChecked(this.config.getBoolean("disableAutoCleanNotification"));
-                } catch (JSONException e) {
-                    item.setChecked(false);
-                }
-            }
-            if("允许唤醒被冰箱冻结的应用".equals(item.getTitle())){
-                try {
-                    item.setChecked(this.config.getBoolean("includeIceBoxDisableApp"));
-                } catch (JSONException e) {
-                    item.setChecked(false);
-                }
-            }
-            if("目标无响应时代发提示通知".equals(item.getTitle())){
-                try {
-                    item.setChecked(this.config.getBoolean("noResponseNotification"));
-                } catch (JSONException e) {
-                    item.setChecked(false);
-                }
-            }
-            if("全选包含 FCM 的应用".equals(item.getTitle())){
-                item.setOnMenuItemClickListener(menuItem -> {
-                    if (appListAdapter == null) {
-                        return true;
-                    }
-                    Set<String> selected = new HashSet<>(allowList);
-                    for(AppInfo appInfo : appListAdapter.mAppList){
-                        if(appInfo.includeFcm){
-                            selected.add(appInfo.packageName);
-                        }
-                    }
-                    updateConfig(selected);
-                    appListAdapter.notifyDataSetChanged();
-                    return false;
-                });
-            }
-            if("打开FCM Diagnostics".equals(item.getTitle())){
-                item.setOnMenuItemClickListener(menuItem -> {
-                    Intent intent = new Intent(Intent.ACTION_VIEW);
-                    intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                    intent.setPackage("com.google.android.gms");
-                    intent.setComponent(new ComponentName("com.google.android.gms","com.google.android.gms.gcm.GcmDiagnostics"));
-                    startActivity(intent);
-                    return false;
-                });
-            }
-        }
-        return super.onPrepareOptionsMenu(menu);
+    private ComponentName launcher() {
+        return new ComponentName(this, getPackageName() + ".Home");
     }
 
-    @Override
-    public final boolean onOptionsItemSelected(MenuItem menuItem) {
-        if(menuItem.getTitle().equals("隐藏启动器图标")){
-            PackageManager packageManager = getPackageManager();
-            packageManager.setComponentEnabledSetting(
-                    new ComponentName("com.kooritea.fcmfix", "com.kooritea.fcmfix.Home"),
-                    menuItem.isChecked() ? PackageManager.COMPONENT_ENABLED_STATE_ENABLED : PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
-                    PackageManager.DONT_KILL_APP
-            );
+    private void setToggle(View row, boolean checked) {
+        SwitchCompat toggle = row.findViewById(R.id.isAllow);
+        toggle.setChecked(checked);
+        androidx.core.view.ViewCompat.setStateDescription(row, checked ? "已开启" : "已关闭");
+    }
+
+    private void refreshSettings() {
+        if (listTitle == null) return;
+        setToggle(keepNotifications, config.optBoolean("disableAutoCleanNotification"));
+        setToggle(wakeFrozen, config.optBoolean("includeIceBoxDisableApp"));
+        setToggle(hideIcon, getPackageManager().getComponentEnabledSetting(launcher())
+                == PackageManager.COMPONENT_ENABLED_STATE_DISABLED);
+        selectAll.setEnabled(appListAdapter != null);
+        listTitle.setText(appListAdapter == null ? "正在加载应用…" : "允许唤醒的应用");
+    }
+
+    private void toggleConfig(String key) {
+        try {
+            config.put(key, !config.optBoolean(key));
+            updateConfig();
+        } catch (JSONException e) {
+            Log.e("toggleConfig", key, e);
         }
-        if(menuItem.getTitle().equals("阻止应用停止时自动清除通知")){
-            try {
-                this.config.put("disableAutoCleanNotification", !menuItem.isChecked());
-                this.updateConfig();
-            } catch (JSONException e) {
-                Log.e("onOptionsItemSelected",e.toString());
-            }
+        refreshSettings();
+    }
+
+    private void toggleLauncher() {
+        PackageManager pm = getPackageManager();
+        boolean hidden = pm.getComponentEnabledSetting(launcher()) == PackageManager.COMPONENT_ENABLED_STATE_DISABLED;
+        try {
+            pm.setComponentEnabledSetting(launcher(), hidden ? PackageManager.COMPONENT_ENABLED_STATE_DEFAULT
+                    : PackageManager.COMPONENT_ENABLED_STATE_DISABLED, PackageManager.DONT_KILL_APP);
+        } catch (RuntimeException e) {
+            Toast.makeText(this, "无法更改桌面图标", Toast.LENGTH_SHORT).show();
         }
-        if(menuItem.getTitle().equals("允许唤醒被冰箱冻结的应用")){
-            try {
-                this.config.put("includeIceBoxDisableApp", !menuItem.isChecked());
-                this.updateConfig();
-            } catch (JSONException e) {
-                Log.e("onOptionsItemSelected",e.toString());
-            }
+        refreshSettings();
+    }
+
+    private void selectFcmApps() {
+        if (appListAdapter == null) return;
+        Set<String> selected = new HashSet<>(allowList);
+        for (AppInfo app : appListAdapter.mAppList) {
+            if (app.includeFcm) selected.add(app.packageName);
         }
-        if(menuItem.getTitle().equals("目标无响应时代发提示通知")){
-            try {
-                this.config.put("noResponseNotification", !menuItem.isChecked());
-                this.updateConfig();
-            } catch (JSONException e) {
-                Log.e("onOptionsItemSelected",e.toString());
-            }
+        updateConfig(selected);
+        appListAdapter.notifyDataSetChanged();
+    }
+
+    private void diagnostics() {
+        try {
+            startActivity(new Intent(Intent.ACTION_VIEW).setClassName("com.google.android.gms",
+                    "com.google.android.gms.gcm.GcmDiagnostics"));
+        } catch (android.content.ActivityNotFoundException | SecurityException e) {
+            Toast.makeText(this, "无法打开 Google Play 服务的 FCM 诊断页面", Toast.LENGTH_LONG).show();
         }
-        return true;
+    }
+
+    private LinearLayout group(LinearLayout parent) {
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setBackgroundResource(R.drawable.group);
+        card.setClipToOutline(true);
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
+        params.bottomMargin = dp(12);
+        parent.addView(card, params);
+        return card;
+    }
+
+    private View setting(LinearLayout parent, String label, String hint, boolean toggle, Runnable action) {
+        View row = getLayoutInflater().inflate(R.layout.app_item, parent, false);
+        row.setMinimumHeight(dp(58));
+        row.findViewById(R.id.icon).setVisibility(View.GONE);
+        ((TextView) row.findViewById(R.id.name)).setText(label);
+        TextView summary = row.findViewById(R.id.packageName);
+        if (hint != null) {
+            summary.setText(hint);
+            summary.setVisibility(View.VISIBLE);
+        }
+        TextView arrow = row.findViewById(R.id.includeFcm);
+        arrow.setVisibility(toggle ? View.GONE : View.VISIBLE);
+        arrow.setText("›");
+        arrow.setTextSize(24);
+        arrow.setTextColor(getColor(R.color.muted));
+        row.findViewById(R.id.isAllow).setVisibility(toggle ? View.VISIBLE : View.GONE);
+        row.setOnClickListener(v -> action.run());
+        parent.addView(row);
+        return row;
+    }
+
+    private class SettingsAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
+        @Override public int getItemCount() { return 1; }
+
+        @NonNull @Override
+        public RecyclerView.ViewHolder onCreateViewHolder(@NonNull ViewGroup parent, int type) {
+            LinearLayout header = new LinearLayout(MainActivity.this);
+            header.setOrientation(LinearLayout.VERTICAL);
+            header.setLayoutParams(new RecyclerView.LayoutParams(-1, -2));
+            TextView title = new TextView(MainActivity.this);
+            title.setText(R.string.app_name);
+            title.setTextSize(33);
+            title.setTextColor(getColor(R.color.ink));
+            title.setPadding(dp(16), dp(60), dp(16), dp(12));
+            header.addView(title);
+            LinearLayout options = group(header);
+            keepNotifications = setting(options, "应用停止时保留通知", null, true,
+                    () -> toggleConfig("disableAutoCleanNotification"));
+            wakeFrozen = setting(options, "允许唤醒冰箱冻结的应用", null, true,
+                    () -> toggleConfig("includeIceBoxDisableApp"));
+            hideIcon = setting(options, "隐藏桌面图标", "隐藏后可从 LSPosed 的模块设置打开", true,
+                    MainActivity.this::toggleLauncher);
+            LinearLayout actions = group(header);
+            setting(actions, "FCM 诊断", null, false, MainActivity.this::diagnostics);
+            selectAll = setting(actions, "全选包含 FCM 的应用", null, false, MainActivity.this::selectFcmApps);
+            listTitle = new TextView(MainActivity.this);
+            listTitle.setTextColor(getColor(R.color.muted));
+            listTitle.setTextSize(14);
+            listTitle.setPadding(dp(16), dp(8), dp(16), dp(12));
+            header.addView(listTitle);
+            return new RecyclerView.ViewHolder(header) {};
+        }
+
+        @Override public void onBindViewHolder(@NonNull RecyclerView.ViewHolder holder, int position) {
+            refreshSettings();
+        }
     }
 }

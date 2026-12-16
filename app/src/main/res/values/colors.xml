@@ -1,6 +1,9 @@
-<?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="colorPrimary">#6200EE</color>
-    <color name="colorPrimaryDark">#3700B3</color>
-    <color name="colorAccent">#03DAC5</color>
+    <color name="ink">#000000</color>
+    <color name="page">#F7F7F7</color>
+    <color name="surface">#FFFFFF</color>
+    <color name="muted">#72757B</color>
+    <color name="accent">#1677FF</color>
+    <color name="off">#DDDDE1</color>
+    <bool name="lightBars">true</bool>
 </resources>
