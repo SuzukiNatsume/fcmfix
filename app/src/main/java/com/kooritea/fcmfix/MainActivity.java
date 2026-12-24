@@ -388,7 +388,7 @@ public class MainActivity extends AppCompatActivity {
             return;
         }
         try {
-            this.sendBroadcast(new Intent("com.kooritea.fcmfix.update.config"));
+            this.sendBroadcast(new Intent("me.suzuki.fcmfix.update.config"));
         } catch (RuntimeException e) {
             // Persistence succeeded; the remote preference listener also reloads hooks.
             Log.w("updateConfig", "Saved, but compatibility broadcast failed", e);

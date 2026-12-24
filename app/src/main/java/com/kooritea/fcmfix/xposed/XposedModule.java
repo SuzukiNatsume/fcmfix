@@ -126,7 +126,7 @@ public abstract class XposedModule {
         Log.d(TAG, text);
         XposedBridge.log("[fcmfix] [" + getSelfPackageName() + "]" + text);
         if (isDiagnosticsLog) {
-            Intent log = new Intent("com.kooritea.fcmfix.log");
+            Intent log = new Intent("me.suzuki.fcmfix.log");
             log.putExtra("text", "[" + getSelfPackageName() + "]" + text);
 
             try {
@@ -163,7 +163,7 @@ public abstract class XposedModule {
         if (config == null) {
             this.checkUserDeviceUnlockAndUpdateConfig();
         }
-        if ("com.kooritea.fcmfix".equals(packageName)) {
+        if ("me.suzuki.fcmfix".equals(packageName)) {
             return true;
         }
         ConfigSnapshot snapshot = config;
@@ -212,12 +212,12 @@ public abstract class XposedModule {
             isInitReceiver = true;
 
             IntentFilter updateConfigIntentFilter = new IntentFilter();
-            updateConfigIntentFilter.addAction("com.kooritea.fcmfix.update.config");
+            updateConfigIntentFilter.addAction("me.suzuki.fcmfix.update.config");
             if (Build.VERSION.SDK_INT >= 34) {
                 context.registerReceiver(new BroadcastReceiver() {
                     public void onReceive(Context context, Intent intent) {
                         String action = intent.getAction();
-                        if ("com.kooritea.fcmfix.update.config".equals(action)) {
+                        if ("me.suzuki.fcmfix.update.config".equals(action)) {
                             onUpdateConfig();
                         }
                     }
@@ -226,7 +226,7 @@ public abstract class XposedModule {
                 context.registerReceiver(new BroadcastReceiver() {
                     public void onReceive(Context context, Intent intent) {
                         String action = intent.getAction();
-                        if ("com.kooritea.fcmfix.update.config".equals(action)) {
+                        if ("me.suzuki.fcmfix.update.config".equals(action)) {
                             onUpdateConfig();
                         }
                     }
@@ -239,7 +239,7 @@ public abstract class XposedModule {
             context.registerReceiver(new BroadcastReceiver() {
                 public void onReceive(Context context, Intent intent) {
                     String action = intent.getAction();
-                    if (Intent.ACTION_PACKAGE_REMOVED.equals(action) && "com.kooritea.fcmfix".equals(intent.getData().getSchemeSpecificPart())) {
+                    if (Intent.ACTION_PACKAGE_REMOVED.equals(action) && "me.suzuki.fcmfix".equals(intent.getData().getSchemeSpecificPart())) {
                         Bundle extras = intent.getExtras();
                         if (extras.containsKey(Intent.EXTRA_REPLACING) && extras.getBoolean(Intent.EXTRA_REPLACING)) {
                             return;
